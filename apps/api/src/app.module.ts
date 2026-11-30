@@ -15,8 +15,16 @@ import { StorageModule } from "./storage/storage.module";
 /* ─── Feature modules ────────────────────────────────────────────── */
 import { AuthModule } from "./auth/auth.module";
 import { UsersModule } from "./users/users.module";
+import { MembersModule } from "./members/members.module";
 import { EventsModule } from "./events/events.module";
+import { ImpactModule } from "./impact/impact.module";
 import { HealthModule } from "./health/health.module";
+import { ProjectsModule } from "./projects/projects.module";
+import { AnnouncementsModule } from "./announcements/announcements.module";
+import { PublicModule } from "./public/public.module";
+import { InventoryModule } from "./inventory/inventory.module";
+import { SwapModule } from "./swap/swap.module";
+import { LearningModule } from "./learning/learning.module";
 
 /* ─── Cross-cutting concerns ─────────────────────────────────────── */
 import { ThrottlerBehindProxyGuard } from "./common/guards/throttler.guard";
@@ -47,8 +55,23 @@ import { LoggingInterceptor } from "./common/interceptors/logging.interceptor";
     /* ─── Domain modules ──────────────────────────────────────── */
     AuthModule,
     UsersModule,
+    MembersModule,
     EventsModule,
+    ImpactModule,
     HealthModule,
+
+    /* ─── Website content managed from the dashboard ──────────── */
+    ProjectsModule,
+    AnnouncementsModule,
+    PublicModule,
+    InventoryModule,
+    SwapModule,
+    LearningModule,
+
+    /* Add the remaining feature modules here as they are created
+       (inventory, incidents, swap, learning, finance, petitions,
+       admin). A module that is not listed here has NO routes,
+       even if its files exist in the repo. */
   ],
 
   providers: [
