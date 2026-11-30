@@ -1,97 +1,111 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useParams, useRouter } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ArrowLeft, Clock, Pencil, Trash2 } from "lucide-react";
 import { learningApi } from "@/lib/api/learning.api";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { ApiError } from "@/lib/api/client";
+import { usePermissions } from "@/hooks/usePermissions";
 import { Badge } from "@/components/ui/Badge";
-import { formatDate } from "@/lib/utils";
-import { Clock } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 
-/**
- * Simple markdown-ish renderer. Paragraphs split on blank lines,
- * headings starting with ## become h2. Inline emphasis is left
- * to the browser as plain text for safety — no dangerouslySetInnerHTML.
- */
-function renderBody(body: string) {
-  const blocks = body.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
-  return blocks.map((b, i) => {
-    if (b.startsWith("## ")) {
-      return (
-        <h2 key={i} className="mt-6 text-lg font-semibold text-[var(--fg)]">
-          {b.replace(/^##\s+/, "")}
-        </h2>
-      );
-    }
-    if (b.startsWith("# ")) {
-      return (
-        <h2 key={i} className="mt-6 text-xl font-bold text-[var(--fg)]">
-          {b.replace(/^#\s+/, "")}
-        </h2>
-      );
-    }
-    if (b.startsWith("- ")) {
-      const items = b.split("\n").map((l) => l.replace(/^-\s+/, ""));
-      return (
-        <ul key={i} className="mt-3 list-disc space-y-1 pl-5 text-sm text-[var(--fg-muted)]">
-          {items.map((it, j) => (
-            <li key={j}>{it}</li>
-          ))}
-        </ul>
-      );
-    }
-    return (
-      <p key={i} className="mt-3 text-sm leading-relaxed text-[var(--fg-muted)]">
-        {b}
-      </p>
-    );
-  });
+/** Plain-text guide: blank line = new paragraph, "## " = heading. No HTML is ever injected. */
+function GuideBody({ text }: { text: string }) {
+  const blocks = text.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+  return (
+    <div className="space-y-4 text-[15px] leading-relaxed text-[var(--fg)]">
+      {blocks.map((b, i) =>
+        b.startsWith("## ") ? (
+          <h2 key={i} className="pt-2 text-lg font-semibold">
+            {b.slice(3)}
+          </h2>
+        ) : (
+          <p key={i} className="whitespace-pre-line">
+            {b}
+          </p>
+        ),
+      )}
+    </div>
+  );
 }
 
-export default function LearningDetailPage() {
+export default function GuidePage() {
   const { slug } = useParams<{ slug: string }>();
-  const { data, isLoading } = useQuery({
-    queryKey: ["learning", slug],
-    queryFn: async () => (await learningApi.detail(slug)).resource,
+  const router = useRouter();
+  const qc = useQueryClient();
+  const { can } = usePermissions();
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["learning", "detail", slug],
+    queryFn: async () => (await learningApi.get(slug)).resource,
   });
 
-  if (isLoading || !data) {
-    return (
-      <div className="container-mobile py-5 sm:py-8 space-y-3">
-        <Skeleton className="h-6 w-40" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-4 w-3/4" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    );
-  }
+  const remove = useMutation({
+    mutationFn: (id: string) => learningApi.remove(id),
+    onSuccess: async () => {
+      toast.success("Guide deleted.");
+      await qc.invalidateQueries({ queryKey: ["learning"] });
+      router.push("/learning");
+    },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : "Could not delete the guide."),
+  });
 
   return (
-    <article className="container-mobile py-5 sm:py-8">
+    <div className="container-mobile max-w-2xl py-5 sm:py-8">
       <Link
         href="/learning"
-        className="text-sm text-[var(--fg-muted)] hover:text-[var(--fg)]"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--primary)] hover:underline"
       >
-        ← Learning hub
+        <ArrowLeft className="h-4 w-4" aria-hidden /> Learning hub
       </Link>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Badge tone="primary">{data.category.toLowerCase()}</Badge>
-        <span className="inline-flex items-center gap-1 text-xs text-[var(--fg-subtle)]">
-          <Clock className="h-3.5 w-3.5" aria-hidden /> {data.durationMin} min ·{" "}
-          {formatDate(data.publishedAt)}
-        </span>
-      </div>
-      <h1 className="mt-2 text-[var(--fg)]">{data.title}</h1>
-      {data.coverImageUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={data.coverImageUrl}
-          alt=""
-          className="mt-4 aspect-video w-full rounded-card object-cover"
-        />
+
+      {isLoading ? (
+        <div className="mt-4 space-y-3">
+          <Skeleton className="h-8" />
+          <Skeleton className="h-40" />
+        </div>
+      ) : isError || !data ? (
+        <p className="mt-6 text-sm text-[var(--fg-muted)]">This guide could not be found.</p>
+      ) : (
+        <article className="mt-4">
+          <div className="flex items-center gap-2">
+            <Badge tone="primary">{data.category}</Badge>
+            <span className="inline-flex items-center gap-1 text-xs text-[var(--fg-subtle)]">
+              <Clock className="h-3 w-3" aria-hidden /> {data.durationMin} min read
+            </span>
+            {!data.published && <Badge tone="neutral">draft</Badge>}
+          </div>
+          <h1 className="mt-2 text-2xl font-bold text-[var(--fg)]">{data.title}</h1>
+          <p className="mt-1 text-sm text-[var(--fg-muted)]">{data.excerpt}</p>
+
+          {can("learning:manage") && (
+            <div className="mt-3 flex gap-2">
+              <Link href={`/learning/${data.slug}/edit`}>
+                <Button size="sm" variant="secondary">
+                  <Pencil className="h-4 w-4" /> Edit
+                </Button>
+              </Link>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={remove.isPending}
+                onClick={() => {
+                  if (confirm("Delete this guide permanently?")) remove.mutate(data.id);
+                }}
+              >
+                <Trash2 className="h-4 w-4" /> Delete
+              </Button>
+            </div>
+          )}
+
+          <div className="mt-6">
+            <GuideBody text={data.body ?? ""} />
+          </div>
+        </article>
       )}
-      <div className="mt-4">{renderBody(data.body)}</div>
-    </article>
+    </div>
   );
 }
